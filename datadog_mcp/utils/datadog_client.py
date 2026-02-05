@@ -1496,7 +1496,7 @@ async def delete_monitor(monitor_id: int, force: bool = False) -> Dict[str, str]
     Returns:
         Deletion confirmation
     """
-    headers = get_auth_headers()
+    headers = get_auth_headers(include_csrf=True)
     url = f"{get_api_url()}/api/v1/monitor/{monitor_id}"
 
     params = {}
