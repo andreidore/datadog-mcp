@@ -1323,3 +1323,200 @@ async def aggregate_traces(
         except Exception as e:
             logger.error(f"Error aggregating traces: {e}", exc_info=True)
             raise
+
+
+# Monitor Management Functions
+
+
+async def get_monitor(monitor_id: int) -> Dict[str, Any]:
+    """Fetch a single monitor by ID from Datadog API.
+
+    Args:
+        monitor_id: The ID of the monitor to fetch
+
+    Returns:
+        Monitor details dictionary
+    """
+    headers = get_auth_headers()
+    url = f"{get_api_url()}/api/v1/monitor/{monitor_id}"
+
+    async with httpx.AsyncClient() as client:
+        try:
+            response = await client.get(url, headers=headers)
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                logger.error(f"Monitor {monitor_id} not found")
+            else:
+                logger.error(f"HTTP error fetching monitor {monitor_id}: {e}")
+            raise
+        except Exception as e:
+            logger.error(f"Error fetching monitor {monitor_id}: {e}")
+            raise
+
+
+async def create_monitor(
+    name: str,
+    query: str,
+    monitor_type: str,
+    message: str = "",
+    tags: Optional[List[str]] = None,
+    thresholds: Optional[Dict[str, float]] = None,
+    notify_no_data: bool = False,
+    timeout_h: Optional[int] = None,
+    renotify_interval: Optional[int] = None,
+) -> Dict[str, Any]:
+    """Create a new monitor in Datadog.
+
+    Args:
+        name: Monitor name
+        query: Monitor query (e.g., "avg(last_5m) of metric < 5")
+        monitor_type: Type of monitor ("metric_alert", "log_alert", "apm_alert", etc.)
+        message: Notification message with @mention (e.g., "@slack-channel Alert {{value}}")
+        tags: List of tags to apply
+        thresholds: Dict with "critical", "warning" keys and float values
+        notify_no_data: Whether to alert if metric stops reporting
+        timeout_h: Auto-resolve after N hours
+        renotify_interval: Re-alert every N minutes
+
+    Returns:
+        Created monitor details with ID
+    """
+    headers = get_auth_headers(include_csrf=True)
+    url = f"{get_api_url()}/api/v1/monitor"
+
+    payload = {
+        "name": name,
+        "query": query,
+        "type": monitor_type,
+        "message": message,
+    }
+
+    if tags:
+        payload["tags"] = tags
+
+    if thresholds:
+        payload["thresholds"] = thresholds
+
+    if notify_no_data:
+        payload["notify_no_data"] = notify_no_data
+
+    if timeout_h:
+        payload["timeout_h"] = timeout_h
+
+    if renotify_interval:
+        payload["renotify_interval"] = renotify_interval
+
+    async with httpx.AsyncClient() as client:
+        try:
+            response = await client.post(url, headers=headers, json=payload)
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as e:
+            logger.error(f"HTTP error creating monitor: {e.response.status_code} - {e.response.text}")
+            raise
+        except Exception as e:
+            logger.error(f"Error creating monitor: {e}")
+            raise
+
+
+async def update_monitor(
+    monitor_id: int,
+    name: Optional[str] = None,
+    query: Optional[str] = None,
+    message: Optional[str] = None,
+    tags: Optional[List[str]] = None,
+    thresholds: Optional[Dict[str, float]] = None,
+    enabled: Optional[bool] = None,
+) -> Dict[str, Any]:
+    """Update an existing monitor in Datadog.
+
+    Args:
+        monitor_id: The ID of the monitor to update
+        name: New monitor name (optional)
+        query: New monitor query (optional)
+        message: New notification message (optional)
+        tags: New tags list (optional)
+        thresholds: New thresholds dict (optional)
+        enabled: Enable/disable monitor (optional)
+
+    Returns:
+        Updated monitor details
+    """
+    headers = get_auth_headers(include_csrf=True)
+    url = f"{get_api_url()}/api/v1/monitor/{monitor_id}"
+
+    # Get current monitor first to preserve unspecified fields
+    current = await get_monitor(monitor_id)
+
+    # Build update payload with new values, preserving old ones for unspecified fields
+    payload = {
+        "name": name if name is not None else current.get("name"),
+        "query": query if query is not None else current.get("query"),
+        "message": message if message is not None else current.get("message"),
+        "type": current.get("type"),  # Type cannot be changed
+    }
+
+    if tags is not None:
+        payload["tags"] = tags
+    elif "tags" in current:
+        payload["tags"] = current.get("tags")
+
+    if thresholds is not None:
+        payload["thresholds"] = thresholds
+    elif "thresholds" in current:
+        payload["thresholds"] = current.get("thresholds")
+
+    if enabled is not None:
+        payload["enabled"] = enabled
+    elif "enabled" in current:
+        payload["enabled"] = current.get("enabled")
+
+    async with httpx.AsyncClient() as client:
+        try:
+            response = await client.put(url, headers=headers, json=payload)
+            response.raise_for_status()
+            return response.json()
+        except httpx.HTTPStatusError as e:
+            logger.error(f"HTTP error updating monitor {monitor_id}: {e.response.status_code} - {e.response.text}")
+            raise
+        except Exception as e:
+            logger.error(f"Error updating monitor {monitor_id}: {e}")
+            raise
+
+
+async def delete_monitor(monitor_id: int, force: bool = False) -> Dict[str, str]:
+    """Delete a monitor from Datadog.
+
+    Args:
+        monitor_id: The ID of the monitor to delete
+        force: Force delete even if monitor is referenced
+
+    Returns:
+        Deletion confirmation
+    """
+    headers = get_auth_headers()
+    url = f"{get_api_url()}/api/v1/monitor/{monitor_id}"
+
+    params = {}
+    if force:
+        params["force"] = "true"
+
+    async with httpx.AsyncClient() as client:
+        try:
+            response = await client.delete(url, headers=headers, params=params)
+            response.raise_for_status()
+            return {
+                "status": "deleted",
+                "monitor_id": str(monitor_id)
+            }
+        except httpx.HTTPStatusError as e:
+            if e.response.status_code == 404:
+                logger.error(f"Monitor {monitor_id} not found")
+            else:
+                logger.error(f"HTTP error deleting monitor {monitor_id}: {e.response.status_code}")
+            raise
+        except Exception as e:
+            logger.error(f"Error deleting monitor {monitor_id}: {e}")
+            raise
