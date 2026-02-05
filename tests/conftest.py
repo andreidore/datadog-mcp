@@ -216,3 +216,31 @@ def sample_teams_data():
             }
         ]
     }
+
+
+@pytest.fixture
+def sample_monitor_data():
+    """Sample monitor data for testing"""
+    return {
+        "id": 250840562,
+        "name": "Test Monitor",
+        "type": "metric_alert",
+        "query": "avg(last_5m):avg:system.cpu{*} > 0.8",
+        "message": "CPU high @slack-alerts",
+        "tags": ["team:backend", "env:prod"],
+        "thresholds": {
+            "critical": 0.9,
+            "warning": 0.8
+        },
+        "enabled": True,
+        "notify_no_data": False,
+        "timeout_h": None,
+        "renotify_interval": None,
+        "overall_state": "OK",
+        "created_at": 1640995200,
+        "modified_at": 1640995260,
+        "created_by": {
+            "id": "user-123",
+            "name": "Test User"
+        }
+    }
