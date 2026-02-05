@@ -31,7 +31,7 @@ def get_tool_definition() -> Tool:
                 },
                 "monitor_type": {
                     "type": "string",
-                    "description": "Type of monitor: metric_alert, log_alert, apm_alert, event_alert, process_alert, rum_alert, custom_check",
+                    "description": "Type of monitor: query alert, log alert, apm alert, event alert, process alert, rum alert, custom check",
                 },
                 "message": {
                     "type": "string",
@@ -83,6 +83,14 @@ async def handle_call(request: CallToolRequest) -> CallToolResult:
         if not name or not query or not monitor_type:
             return CallToolResult(
                 content=[TextContent(type="text", text="Error: name, query, and monitor_type are required")],
+                isError=True,
+            )
+
+        # Validate monitor_type
+        valid_types = ["query alert", "log alert", "apm alert", "event alert", "process alert", "rum alert", "custom check"]
+        if monitor_type not in valid_types:
+            return CallToolResult(
+                content=[TextContent(type="text", text=f"Error: Invalid monitor_type '{monitor_type}'. Valid types: {', '.join(valid_types)}")],
                 isError=True,
             )
 
